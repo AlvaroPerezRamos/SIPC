@@ -57,9 +57,6 @@ while running:
   pygame.draw.line(display, (0,0,255),(4,0),(4,disp_h),9) # izquierda
   pygame.draw.line(display, (0,0,255),(disp_w-5,0),(disp_w-5,disp_h),9) # derecha
 
-  # Obstaculos
-  pygame.draw.line(display, (200,0,255),(50,200),(50,disp_h),9) # izquierda color pos_1, pos_2 Size pos_n = (X,Y)
-
   pygame.display.flip()
   clock.tick(FPS)
 
