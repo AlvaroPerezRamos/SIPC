@@ -3,21 +3,21 @@ import pymunk
 
 # Configuración de Pygame
 pygame.init()
-disp_h = 800
-disp_w = 600
+disp_h = 8000
+disp_w = 800
 display = pygame.display.set_mode((disp_w,disp_h))
 clock = pygame.time.Clock()
 
 # Configuración de Pymunk
 space = pymunk.Space()
-space.gravity = (100,-500)
+# space.gravity = (100,-500)
 
 FPS = 60
 
 # Body y shape de la pelota
 body = pymunk.Body()
-body.position = (250,600)
-shape = pymunk.Circle(body, 20) 
+body.position = (29,29)
+shape = pymunk.Circle(body, 10) 
 shape.density = 1 # Con la densidad, y a través del radio, pymunk calcula la masa
 shape.elasticity = 1
 space.add(body,shape)
@@ -52,10 +52,14 @@ while running:
   
   display.fill ((255,255,255))
   pygame.draw.circle(display, (255,0,0), (int(body.position.x), disp_h - int(body.position.y)), int(shape.radius))
-  pygame.draw.line(display, (0,0,255),(0,disp_h-5),(disp_w,disp_h-5),9) #el ancho del segmento dibujado no coincide con el ancho del segmento en pymunk
-  pygame.draw.line(display, (0,0,255),(0,4),(disp_w,4),9)
-  pygame.draw.line(display, (0,0,255),(4,0),(4,disp_h),9)
-  pygame.draw.line(display, (0,0,255),(disp_w-5,0),(disp_w-5,disp_h),9)
+  pygame.draw.line(display, (0,0,255),(0,disp_h-5),(disp_w,disp_h-5),9) # base
+  pygame.draw.line(display, (0,0,255),(0,4),(disp_w,4),9) # techo
+  pygame.draw.line(display, (0,0,255),(4,0),(4,disp_h),9) # izquierda
+  pygame.draw.line(display, (0,0,255),(disp_w-5,0),(disp_w-5,disp_h),9) # derecha
+
+  # Obstaculos
+  pygame.draw.line(display, (200,0,255),(50,200),(50,disp_h),9) # izquierda color pos_1, pos_2 Size pos_n = (X,Y)
+
   pygame.display.flip()
   clock.tick(FPS)
 
