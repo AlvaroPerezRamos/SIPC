@@ -105,14 +105,15 @@ while running:
 
     # Dibujar en pantalla
     display.fill((255, 255, 255))  # Fondo blanco
+    pygame.draw.rect(display, (0, 255, 0), (0, 0, 40, 40))
+    pygame.draw.rect(display, (255, 0, 0), (disp_w - 40, disp_h - 40, 40, 40))
     pygame.draw.line(display, (0,0,0),(0,disp_h-5),(disp_w,disp_h-5),9) # base
-    pygame.draw.circle(display, (0, 0, 255), (int(ball_body.position.x), int(ball_body.position.y)), ball_radius)
     pygame.draw.line(display, (0,0,0),(0,4),(disp_w,4),9) # techo
     pygame.draw.line(display, (0,0,0),(4,0),(4,disp_h),9) # izquierda
     pygame.draw.line(display, (0,0,0),(disp_w-5,0),(disp_w-5,disp_h),9) # derecha
 
-    pygame.draw.rect(display, (0, 255, 0), (0, 0, 40, 40))
-    pygame.draw.rect(display, (255, 0, 0), (disp_w - 40, disp_h - 40, 40, 40))
+    pygame.draw.circle(display, (0, 0, 255), (int(ball_body.position.x), int(ball_body.position.y)), ball_radius)
+
     for wall in walls:
         pygame.draw.line(
             display, (0, 0, 0),
