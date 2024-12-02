@@ -3,6 +3,7 @@ import pymunk
 import random
 import mediapipe as mp
 import cv2
+from math import atan2, pi
 
 # Configuración de Pygame
 pygame.init()
@@ -59,10 +60,12 @@ mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 mp_drawing_styles = mp.solutions.drawing_styles
 
-# Función para mover el laberinto basado en la mano
-def move_maze(hand_landmarks, display_width, display_height, walls, scale=0.1):
+# Función para mover y rotar el laberinto basado en la mano
+def move_and_rotate_maze(hand_landmarks, display_width, display_height, walls, scale=0.1):
     if hand_landmarks:
-        index_finger_tip = hand_landmarks[8]  # Coordenadas de la punta del dedo índice
+        # Coordenadas de la punta del dedo índice y la muñeca
+        index_finger_tip = hand_landmarks[8]
+        wrist = hand_landmarks[0]
         x = int(index_finger_tip.x * display_width)
         y = int(index_finger_tip.y * display_height)
 
@@ -70,9 +73,19 @@ def move_maze(hand_landmarks, display_width, display_height, walls, scale=0.1):
         dx = ((disp_w // 2) - x) * scale
         dy = ((disp_h // 2) - y) * scale
 
-        # Mover cada pared del laberinto
+        # Calcular ángulo de rotación basado en la inclinación de la mano
+        angle = atan2(index_finger_tip.y - wrist.y, index_finger_tip.x - wrist.x)
+
+        # Mover y rotar cada pared del laberinto
         for wall in walls:
             wall.body.position = (wall.body.position[0] + dx, wall.body.position[1] + dy)
+            wall.body.angle = angle
+
+            # Limitar movimiento dentro de los bordes
+            wall.body.position = (
+                max(0, min(wall.body.position[0], disp_w)),
+                max(0, min(wall.body.position[1], disp_h))
+            )
 
 # Configuración de OpenCV y MediaPipe
 cap = cv2.VideoCapture(0)
@@ -94,10 +107,10 @@ while running:
     rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     results = hands.process(rgb_frame)
 
-    # Mover el laberinto con la mano
+    # Mover y rotar el laberinto con la mano
     if results.multi_hand_landmarks:
         for hand_landmarks in results.multi_hand_landmarks:
-            move_maze(hand_landmarks.landmark, disp_w, disp_h, walls)
+            move_and_rotate_maze(hand_landmarks.landmark, disp_w, disp_h, walls)
 
             # Dibujar huesos de la mano
             mp_drawing.draw_landmarks(
