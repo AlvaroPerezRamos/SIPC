@@ -27,12 +27,19 @@ def calculate_rotation_angle(landmarks):
     point = landmarks[5]   # Indice
 
     # Calcular el vector entre el meñique y el anular
-    vector_x = abs(pinky.x - point.x)
-    vector_y = abs(pinky.y - point.y)
+    if len(landmarks) >= 20:
+        # diferencisr derecha e izquierda
+        if pinky.x > point.x:
+            vector_x = pinky.x - point.x
+            vector_y = pinky.y - point.y
+        else:
+            vector_x = point.x - pinky.x
+            vector_y = point.y - pinky.y
 
-    # Calcular el ángulo con respecto al eje X
-    angle = math.atan2(vector_y, vector_x)
-    return angle
+        # Calcular el ángulo con respecto al eje X
+        angle = math.atan2(vector_y, vector_x)
+        return angle
+    return 0
 
 # Función para calcular el desplazamiento vertical basado en los puntos de la mano
 def calculate_vertical_shift(landmarks, screen_height):
