@@ -5,6 +5,8 @@ import pygame
 import random
 import math
 import time
+import pymunk  # Importando pymunk para la simulación física
+
 
 # Configuración del modelo de MediaPipe
 model_path = 'hand_landmarker.task'
@@ -39,19 +41,6 @@ def calculate_rotation_angle(landmarks):
         # Calcular el ángulo con respecto al eje X
         angle = math.atan2(vector_y, vector_x)
         return angle
-    return 0
-
-# Función para calcular el desplazamiento vertical basado en los puntos de la mano
-def calculate_vertical_shift(landmarks, screen_height):
-    if len(landmarks) >= 9:
-        index_finger = landmarks[8]  # Punta del índice
-        pinky = landmarks[20]  # Punta del meñique
-
-        # Promedio de las posiciones Y
-        avg_y = (index_finger.y + pinky.y) / 2
-
-        # Escalar a la altura de la pantalla
-        return (avg_y - 0.5) * screen_height  # Centrado en la mitad de la pantalla
     return 0
 
 # Función para dibujar los puntos de la mano en la imagen
@@ -108,7 +97,7 @@ class Laberinto:
         self.offset_x = offset_x
         self.offset_y = offset_y
         self.rotation_angle = 0  # Ángulo inicial de rotación
-        self.vertical_shift = 0  # Desplazamiento vertical
+        self.space = pymunk.Space()  # Crear un espacio de pymunk
 
         # Posiciones iniciales y finales
         self.start_rect = pygame.Rect(self.offset_x, self.offset_y, self.cell_size, self.cell_size)
@@ -121,11 +110,11 @@ class Laberinto:
 
     def draw(self, screen):
         center_x = self.offset_x + len(self.maze_data[0]) * self.cell_size // 2
-        center_y = self.offset_y + len(self.maze_data) * self.cell_size // 2 + self.vertical_shift
+        center_y = self.offset_y + len(self.maze_data) * self.cell_size // 2
 
         for y, row in enumerate(self.maze_data):
             for x, cell in enumerate(row):
-                px, py = x * self.cell_size + self.offset_x, y * self.cell_size + self.offset_y + self.vertical_shift
+                px, py = x * self.cell_size + self.offset_x, y * self.cell_size + self.offset_y
                 corners = [
                     (px, py),
                     (px + self.cell_size, py),
@@ -157,10 +146,10 @@ class Laberinto:
 
     def draw_rotated_rect(self, screen, rect, color, center_x, center_y):
         corners = [
-            (rect.left, rect.top + self.vertical_shift),
-            (rect.right, rect.top + self.vertical_shift),
-            (rect.right, rect.bottom + self.vertical_shift),
-            (rect.left, rect.bottom + self.vertical_shift)
+            (rect.left, rect.top),
+            (rect.right, rect.top),
+            (rect.right, rect.bottom),
+            (rect.left, rect.bottom)
         ]
 
         rotated_corners = []
@@ -224,7 +213,6 @@ with HandLandmarker.create_from_options(options) as landmarker:
             if len(detection_result.hand_landmarks) > 0:
                 landmarks = detection_result.hand_landmarks[0]
             laberinto.rotation_angle = calculate_rotation_angle(landmarks)
-            laberinto.vertical_shift = calculate_vertical_shift(landmarks, alto)
 
         # Dibujar en pantalla
         screen.fill((255, 255, 255))
