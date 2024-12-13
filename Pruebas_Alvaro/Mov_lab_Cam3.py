@@ -21,19 +21,54 @@ def get_result(result: HandLandmarkerResult, output_image: mp.Image, timestamp_m
     global detection_result
     detection_result = result
 
-# Función para calcular el vector de movimiento basado en los puntos de la mano
-def calculate_movement_vector(landmarks):
+# Función para calcular el ángulo entre el vector del meñique y el anular
+def calculate_rotation_angle(landmarks):
+    pinky = landmarks[17]  # Meñique
+    point = landmarks[5]   # Indice
+
+    # Calcular el vector entre el meñique y el anular
+    vector_x = abs(pinky.x - point.x)
+    vector_y = abs(pinky.y - point.y)
+
+    # Calcular el ángulo con respecto al eje X
+    angle = math.atan2(vector_y, vector_x)
+    return angle
+
+# Función para calcular el desplazamiento vertical basado en los puntos de la mano
+def calculate_vertical_shift(landmarks, screen_height):
     if len(landmarks) >= 9:
-        wrist = landmarks[0]  # Muñeca
         index_finger = landmarks[8]  # Punta del índice
+        pinky = landmarks[20]  # Punta del meñique
 
-        dx = index_finger.x - wrist.x
-        dy = index_finger.y - wrist.y
+        # Promedio de las posiciones Y
+        avg_y = (index_finger.y + pinky.y) / 2
 
-        return dx, dy
-    return 0, 0
+        # Escalar a la altura de la pantalla
+        return (avg_y - 0.5) * screen_height  # Centrado en la mitad de la pantalla
+    return 0
 
-# Generar laberinto
+# Función para dibujar los puntos de la mano en la imagen
+def draw_landmarks_on_image(rgb_image, detection_result):
+    annotated_image = np.copy(rgb_image)
+
+    for hand_landmarks in detection_result.hand_landmarks:
+        for landmark in hand_landmarks:
+            x = int(landmark.x * annotated_image.shape[1])
+            y = int(landmark.y * annotated_image.shape[0])
+            cv2.circle(annotated_image, (x, y), 5, (0, 255, 0), -1)
+
+        # Conectar los puntos de referencia de la mano
+        for connection in mp.solutions.hands.HAND_CONNECTIONS:
+            start_idx, end_idx = connection
+            start = hand_landmarks[start_idx]
+            end = hand_landmarks[end_idx]
+            start_point = (int(start.x * annotated_image.shape[1]), int(start.y * annotated_image.shape[0]))
+            end_point = (int(end.x * annotated_image.shape[1]), int(end.y * annotated_image.shape[0]))
+            cv2.line(annotated_image, start_point, end_point, (255, 0, 0), 2)
+
+    return annotated_image
+
+# Clase Laberinto
 def generate_maze(width, height):
     maze = [[[True, True, True, True] for _ in range(width)] for _ in range(height)]
     visited = [[False for _ in range(width)] for _ in range(height)]
@@ -59,29 +94,76 @@ def generate_maze(width, height):
     carve_passages(0, 0)
     return maze
 
-# Dibujar laberinto
-def draw_maze(screen, maze, offset_x, offset_y):
-    for y, row in enumerate(maze):
-        for x, cell in enumerate(row):
-            px, py = x * cell_size + offset_x, y * cell_size + offset_y
-            if cell[0]:  # Pared superior
-                pygame.draw.line(screen, (0, 0, 0), (px, py), (px + cell_size, py), 2)
-            if cell[1]:  # Pared derecha
-                pygame.draw.line(screen, (0, 0, 0), (px + cell_size, py), (px + cell_size, py + cell_size), 2)
-            if cell[2]:  # Pared inferior
-                pygame.draw.line(screen, (0, 0, 0), (px, py + cell_size), (px + cell_size, py + cell_size), 2)
-            if cell[3]:  # Pared izquierda
-                pygame.draw.line(screen, (0, 0, 0), (px, py), (px, py + cell_size), 2)
+class Laberinto:
+    def __init__(self, maze_data, cell_size, offset_x, offset_y):
+        self.maze_data = maze_data
+        self.cell_size = cell_size
+        self.offset_x = offset_x
+        self.offset_y = offset_y
+        self.rotation_angle = 0  # Ángulo inicial de rotación
+        self.vertical_shift = 0  # Desplazamiento vertical
 
-    # Dibujar el inicio (verde)
-    pygame.draw.rect(screen, (0, 255, 0), (offset_x, offset_y, cell_size, cell_size))
+        # Posiciones iniciales y finales
+        self.start_rect = pygame.Rect(self.offset_x, self.offset_y, self.cell_size, self.cell_size)
+        self.end_rect = pygame.Rect(
+            self.offset_x + (len(self.maze_data[0]) - 1) * self.cell_size,
+            self.offset_y + (len(self.maze_data) - 1) * self.cell_size,
+            self.cell_size,
+            self.cell_size
+        )
 
-    # Dibujar el final (rojo)
-    pygame.draw.rect(
-        screen,
-        (255, 0, 0),
-        (offset_x + (maze_width - 1) * cell_size, offset_y + (maze_height - 1) * cell_size, cell_size, cell_size)
-    )
+    def draw(self, screen):
+        center_x = self.offset_x + len(self.maze_data[0]) * self.cell_size // 2
+        center_y = self.offset_y + len(self.maze_data) * self.cell_size // 2 + self.vertical_shift
+
+        for y, row in enumerate(self.maze_data):
+            for x, cell in enumerate(row):
+                px, py = x * self.cell_size + self.offset_x, y * self.cell_size + self.offset_y + self.vertical_shift
+                corners = [
+                    (px, py),
+                    (px + self.cell_size, py),
+                    (px + self.cell_size, py + self.cell_size),
+                    (px, py + self.cell_size)
+                ]
+
+                rotated_corners = []
+                for cx, cy in corners:
+                    # Aplicar rotación
+                    dx, dy = cx - center_x, cy - center_y
+                    rotated_x = center_x + dx * math.cos(self.rotation_angle) - dy * math.sin(self.rotation_angle)
+                    rotated_y = center_y + dx * math.sin(self.rotation_angle) + dy * math.cos(self.rotation_angle)
+                    rotated_corners.append((rotated_x, rotated_y))
+
+                # Dibujar las paredes del laberinto
+                if cell[0]:  # Pared superior
+                    pygame.draw.line(screen, (0, 0, 0), rotated_corners[0], rotated_corners[1], 2)
+                if cell[1]:  # Pared derecha
+                    pygame.draw.line(screen, (0, 0, 0), rotated_corners[1], rotated_corners[2], 2)
+                if cell[2]:  # Pared inferior
+                    pygame.draw.line(screen, (0, 0, 0), rotated_corners[2], rotated_corners[3], 2)
+                if cell[3]:  # Pared izquierda
+                    pygame.draw.line(screen, (0, 0, 0), rotated_corners[3], rotated_corners[0], 2)
+
+        # Dibujar inicio y final rotados
+        self.draw_rotated_rect(screen, self.start_rect, (0, 255, 0), center_x, center_y)
+        self.draw_rotated_rect(screen, self.end_rect, (255, 0, 0), center_x, center_y)
+
+    def draw_rotated_rect(self, screen, rect, color, center_x, center_y):
+        corners = [
+            (rect.left, rect.top + self.vertical_shift),
+            (rect.right, rect.top + self.vertical_shift),
+            (rect.right, rect.bottom + self.vertical_shift),
+            (rect.left, rect.bottom + self.vertical_shift)
+        ]
+
+        rotated_corners = []
+        for cx, cy in corners:
+            dx, dy = cx - center_x, cy - center_y
+            rotated_x = center_x + dx * math.cos(self.rotation_angle) - dy * math.sin(self.rotation_angle)
+            rotated_y = center_y + dx * math.sin(self.rotation_angle) + dy * math.cos(self.rotation_angle)
+            rotated_corners.append((rotated_x, rotated_y))
+
+        pygame.draw.polygon(screen, color, rotated_corners)
 
 # Configuración de Pygame
 pygame.init()
@@ -93,21 +175,25 @@ clock = pygame.time.Clock()
 maze_width, maze_height = 40, 40  # Número de celdas
 cell_size = 20  # Tamaño de cada celda
 circle_radius = cell_size // 2 - 2  # Radio de la bola
-circle_position = [cell_size // 2, cell_size // 2]  # Posición inicial de la bola
+circle_position = [ancho - cell_size // 2, cell_size // 2]  # Posición fija de la bola
 offset_x = (ancho - maze_width * cell_size) // 2
 offset_y = (alto - maze_height * cell_size) // 2
-maze = generate_maze(maze_width, maze_height)
+maze_data = generate_maze(maze_width, maze_height)
 
-# Configuración de MediaPipe
+# Crear laberinto
+laberinto = Laberinto(maze_data, cell_size, offset_x, offset_y)
+
+# Configuración de MediaPipe con la nueva configuración
 options = HandLandmarkerOptions(
     base_options=BaseOptions(model_asset_path=model_path),
     running_mode=VisionRunningMode.LIVE_STREAM,
     result_callback=get_result
 )
 
-# Iniciar MediaPipe y Pygame
+# Función para iniciar el proceso de detección con MediaPipe
 with HandLandmarker.create_from_options(options) as landmarker:
     cap = cv2.VideoCapture(0)
+    # Bucle principal
     running = True
     while cap.isOpened() and running:
         for event in pygame.event.get():
@@ -119,37 +205,31 @@ with HandLandmarker.create_from_options(options) as landmarker:
             print("Ignoring empty camera frame.")
             continue
 
-        # Procesar la imagen con MediaPipe
+        # Procesar la imagen
         image = cv2.flip(image, 1)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
         frame_timestamp_ms = int(time.time() * 1000)
         landmarker.detect_async(mp_image, frame_timestamp_ms)
 
-        if detection_result is not None and len(detection_result.hand_landmarks) > 0:
-            landmarks = detection_result.hand_landmarks[0]
-            dx, dy = calculate_movement_vector(landmarks)
+        # Actualizar ángulo de rotación y desplazamiento vertical
+        if detection_result and detection_result.hand_landmarks:
+            image = draw_landmarks_on_image(mp_image.numpy_view(), detection_result)
+            if len(detection_result.hand_landmarks) > 0:
+                landmarks = detection_result.hand_landmarks[0]
+            laberinto.rotation_angle = calculate_rotation_angle(landmarks)
+            laberinto.vertical_shift = calculate_vertical_shift(landmarks, alto)
 
-            # Escalar el movimiento y actualizar el offset del laberinto
-            offset_x -= int(dx * 10)
-            offset_y -= int(dy * 10)
-
-            # Limitar el desplazamiento para no salir del área visible
-            max_offset_x = 0
-            max_offset_y = 0
-            min_offset_x = ancho - maze_width * cell_size
-            min_offset_y = alto - maze_height * cell_size
-
-            offset_x = max(min_offset_x, min(offset_x, max_offset_x))
-            offset_y = max(min_offset_y, min(offset_y, max_offset_y))
-
-        # Dibujar todo
+        # Dibujar en pantalla
         screen.fill((255, 255, 255))
-        draw_maze(screen, maze, offset_x, offset_y)
-        pygame.draw.circle(screen, (0, 0, 255), [circle_position[0] + ancho // 2, circle_position[1] + alto // 2], circle_radius)
-
+        laberinto.draw(screen)
         pygame.display.flip()
         clock.tick(30)
 
-    cap.release()
-    cv2.destroyAllWindows()
+        # Mostrar el feed de la cámara con MediaPipe
+        cv2.imshow('MediaPipe Hands', image)
+        if cv2.waitKey(5) & 0xFF == 27:
+            break
+
+cap.release()
+cv2.destroyAllWindows()
 pygame.quit()

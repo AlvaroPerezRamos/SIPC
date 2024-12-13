@@ -151,8 +151,8 @@ def calculate_rotation_angle(landmarks):
     point = landmarks[5]   # Indice
 
     # Calcular el vector entre el meñique y el anular
-    vector_x = pinky.x - point.x
-    vector_y = pinky.y - point.y
+    vector_x = abs(pinky.x - point.x)
+    vector_y = abs(pinky.y - point.y)
 
     # Calcular el ángulo con respecto al eje X
     angle = math.atan2(vector_y, vector_x)
