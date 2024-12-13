@@ -1,26 +1,37 @@
+import mediapipe as mp
+import numpy as np
+import cv2
 import pygame
 import random
-import pymunk
-import mediapipe as mp
 import math
-import cv2
+import time
 
-# Inicializar pygame y pymunk
-pygame.init()
-ancho, alto = 1600, 800
-screen = pygame.display.set_mode((ancho, alto))
-clock = pygame.time.Clock()
+# Configuración del modelo de MediaPipe
+model_path = 'hand_landmarker.task'
 
-# Parámetros del laberinto
-maze_width, maze_height = 40, 40  # Número de celdas
-cell_size = 20  # Tamaño de cada celda
-circle_radius = cell_size / 2 - 2  # Radio de la bola
-circle_position = [cell_size // 2, cell_size // 2]  # Posición inicial de la bola (centrada en la esquina superior izquierda)
+BaseOptions = mp.tasks.BaseOptions
+HandLandmarker = mp.tasks.vision.HandLandmarker
+HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
+HandLandmarkerResult = mp.tasks.vision.HandLandmarkerResult
+VisionRunningMode = mp.tasks.vision.RunningMode
+detection_result = None
 
-# Inicializar pymunk para la física
-space = pymunk.Space()
-space.gravity = (0, 0)
-FPS = 60
+# Función para obtener el resultado de la detección
+def get_result(result: HandLandmarkerResult, output_image: mp.Image, timestamp_ms: int):
+    global detection_result
+    detection_result = result
+
+# Función para calcular el vector de movimiento basado en los puntos de la mano
+def calculate_movement_vector(landmarks):
+    if len(landmarks) >= 9:
+        wrist = landmarks[0]  # Muñeca
+        index_finger = landmarks[8]  # Punta del índice
+
+        dx = index_finger.x - wrist.x
+        dy = index_finger.y - wrist.y
+
+        return dx, dy
+    return 0, 0
 
 # Generar laberinto
 def generate_maze(width, height):
@@ -48,10 +59,8 @@ def generate_maze(width, height):
     carve_passages(0, 0)
     return maze
 
-maze = generate_maze(maze_width, maze_height)
-
 # Dibujar laberinto
-def draw_maze(screen, maze, offset_x, offset_y, rotation_angle=0):
+def draw_maze(screen, maze, offset_x, offset_y):
     for y, row in enumerate(maze):
         for x, cell in enumerate(row):
             px, py = x * cell_size + offset_x, y * cell_size + offset_y
@@ -74,78 +83,73 @@ def draw_maze(screen, maze, offset_x, offset_y, rotation_angle=0):
         (offset_x + (maze_width - 1) * cell_size, offset_y + (maze_height - 1) * cell_size, cell_size, cell_size)
     )
 
-    # Rotar el laberinto si es necesario
-    if rotation_angle != 0:
-        center = (offset_x + (maze_width * cell_size) // 2, offset_y + (maze_height * cell_size) // 2)
-        screen.fill((255, 255, 255))
-        screen.blit(pygame.transform.rotate(screen, rotation_angle), (0, 0))
-        
-# Inicializar mediapipe para el seguimiento de la mano
-mp_hands = mp.solutions.hands
-mp_drawing = mp.solutions.drawing_utils
-mp_drawing_styles = mp.solutions.drawing_styles
+# Configuración de Pygame
+pygame.init()
+ancho, alto = 1600, 800
+screen = pygame.display.set_mode((ancho, alto))
+clock = pygame.time.Clock()
 
-# Variables de control
-angle = 0  # Ángulo de rotación
+# Parámetros del laberinto
+maze_width, maze_height = 40, 40  # Número de celdas
+cell_size = 20  # Tamaño de cada celda
+circle_radius = cell_size // 2 - 2  # Radio de la bola
+circle_position = [cell_size // 2, cell_size // 2]  # Posición inicial de la bola
 offset_x = (ancho - maze_width * cell_size) // 2
 offset_y = (alto - maze_height * cell_size) // 2
-circle_position = [cell_size // 2, cell_size // 2]  # Restablecer la posición de la bola
+maze = generate_maze(maze_width, maze_height)
 
+# Configuración de MediaPipe
+options = HandLandmarkerOptions(
+    base_options=BaseOptions(model_asset_path=model_path),
+    running_mode=VisionRunningMode.LIVE_STREAM,
+    result_callback=get_result
+)
 
-# Configuración de OpenCV y MediaPipe
-cap = cv2.VideoCapture(0)
-hands = mp_hands.Hands(min_detection_confidence=0.7, min_tracking_confidence=0.5)
+# Iniciar MediaPipe y Pygame
+with HandLandmarker.create_from_options(options) as landmarker:
+    cap = cv2.VideoCapture(0)
+    running = True
+    while cap.isOpened() and running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
 
-# Bucle principal
-running = True
-while running:
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
+        success, image = cap.read()
+        if not success:
+            print("Ignoring empty camera frame.")
+            continue
 
-    # Captura de cámara
-    ret, frame = cap.read()
-    if not ret:
-        print("Error al acceder a la cámara.")
-        break
+        # Procesar la imagen con MediaPipe
+        image = cv2.flip(image, 1)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
+        frame_timestamp_ms = int(time.time() * 1000)
+        landmarker.detect_async(mp_image, frame_timestamp_ms)
 
-    frame = cv2.flip(frame, 1)
-    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    results = hands.process(rgb_frame)
+        if detection_result is not None and len(detection_result.hand_landmarks) > 0:
+            landmarks = detection_result.hand_landmarks[0]
+            dx, dy = calculate_movement_vector(landmarks)
 
-    if results.multi_hand_landmarks:
-        for hand_landmarks in results.multi_hand_landmarks:
-            # Obtener las posiciones de los dedos
-            x1, y1 = hand_landmarks.landmark[mp_hands.HandLandmark.INDEX_FINGER_TIP].x, hand_landmarks.landmark[mp_hands.HandLandmark.INDEX_FINGER_TIP].y
-            x2, y2 = hand_landmarks.landmark[mp_hands.HandLandmark.PINKY_TIP].x, hand_landmarks.landmark[mp_hands.HandLandmark.PINKY_TIP].y
+            # Escalar el movimiento y actualizar el offset del laberinto
+            offset_x -= int(dx * 10)
+            offset_y -= int(dy * 10)
 
-            # Calcular la distancia entre el índice y el meñique para mover la bola
-            distance = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
+            # Limitar el desplazamiento para no salir del área visible
+            max_offset_x = 0
+            max_offset_y = 0
+            min_offset_x = ancho - maze_width * cell_size
+            min_offset_y = alto - maze_height * cell_size
 
-            # Mover la bola hacia arriba o hacia abajo
-            if distance > 0.2:  # Threshold para determinar el movimiento
-                circle_position[1] += 1
-            else:
-                circle_position[1] -= 1
+            offset_x = max(min_offset_x, min(offset_x, max_offset_x))
+            offset_y = max(min_offset_y, min(offset_y, max_offset_y))
 
-    # Actualizar física
-    space.step(1 / FPS)
+        # Dibujar todo
+        screen.fill((255, 255, 255))
+        draw_maze(screen, maze, offset_x, offset_y)
+        pygame.draw.circle(screen, (0, 0, 255), [circle_position[0] + ancho // 2, circle_position[1] + alto // 2], circle_radius)
 
-    # Dibujar el laberinto
-    screen.fill((255, 255, 255))
-    draw_maze(screen, maze, offset_x, offset_y, rotation_angle=angle)
+        pygame.display.flip()
+        clock.tick(30)
 
-    # Dibujar la bola
-    pygame.draw.circle(screen, (0, 0, 255), [circle_position[0] + offset_x, circle_position[1] + offset_y], circle_radius)
-
-    pygame.display.flip()
-    clock.tick(FPS)
-
-    # Mostrar la ventana de cámara con las manos
-    cv2.imshow("MediaPipe Hands", frame)
-    if cv2.waitKey(5) & 0xFF == 27:
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+    cap.release()
+    cv2.destroyAllWindows()
 pygame.quit()
