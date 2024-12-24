@@ -155,7 +155,7 @@ class Laberinto:
             (transformed_vertices[3], transformed_vertices[0])   # Línea izquierda
         ]
         
-        # Comprobar colisión con las líneas horizontales
+        # Comprobar colisión con las líneas horizontales y otras líneas internas
         y_position = self.center_position[1] - self.half_size + self.horizontal_spacing
         line_index = 0
 
@@ -183,20 +183,6 @@ class Laberinto:
             y_position += self.horizontal_spacing
             line_index += 1
 
-        # Verificar colisión con la nueva línea vertical
-        vertical_start_x = self.center_position[0] + 150
-        vertical_start_y = self.center_position[1] + self.half_size - self.horizontal_spacing
-        vertical_end_y = self.center_position[1] + self.half_size
-
-        # Rotar los puntos de la línea vertical alrededor del centro
-        start_x_rot = (vertical_start_x - self.center_position[0]) * math.cos(self.rotation_angle) - (vertical_start_y - self.center_position[1]) * math.sin(self.rotation_angle) + self.center_position[0]
-        start_y_rot = (vertical_start_x - self.center_position[0]) * math.sin(self.rotation_angle) + (vertical_start_y - self.center_position[1]) * math.cos(self.rotation_angle) + self.center_position[1]
-
-        end_x_rot = (vertical_start_x - self.center_position[0]) * math.cos(self.rotation_angle) - (vertical_end_y - self.center_position[1]) * math.sin(self.rotation_angle) + self.center_position[0]
-        end_y_rot = (vertical_start_x - self.center_position[0]) * math.sin(self.rotation_angle) + (vertical_end_y - self.center_position[1]) * math.cos(self.rotation_angle) + self.center_position[1]
-
-        edges.append(((start_x_rot, start_y_rot), (end_x_rot, end_y_rot)))
-
         for edge in edges:
             p1, p2 = edge
             distance = point_to_segment_distance(circle_pos, p1, p2)
@@ -220,29 +206,35 @@ def point_to_segment_distance(point, p1, p2):
 
 def handle_labyrinth_walls_collisions(circle_position, circle_velocity, laberinto):
     """
-    Función que maneja las colisiones del círculo con las paredes exteriores del laberinto.
-    Evita que el círculo atraviese cualquier pared del laberinto.
+    Maneja las colisiones del círculo con las paredes exteriores del laberinto rotado.
     """
-    # Colisión con la pared izquierda
-    if circle_position[0] - circle_radius < laberinto.center_position[0] - laberinto.half_size:
-        circle_position[0] = laberinto.center_position[0] - laberinto.half_size + circle_radius
-        circle_velocity[0] = 0  # Detener el movimiento horizontal
+    transformed_vertices = laberinto.get_transformed_vertices()
+    edges = [
+        (transformed_vertices[0], transformed_vertices[1]),  # Línea superior
+        (transformed_vertices[1], transformed_vertices[2]),  # Línea derecha
+        (transformed_vertices[2], transformed_vertices[3]),  # Línea inferior
+        (transformed_vertices[3], transformed_vertices[0])   # Línea izquierda
+    ]
 
-    # Colisión con la pared derecha
-    elif circle_position[0] + circle_radius > laberinto.center_position[0] + laberinto.half_size:
-        circle_position[0] = laberinto.center_position[0] + laberinto.half_size - circle_radius
-        circle_velocity[0] = 0  # Detener el movimiento horizontal
+    collision_strength = 0.5  # Factor de rebote
+    for edge in edges:
+        p1, p2 = edge
+        distance = point_to_segment_distance(circle_position, p1, p2)
+        if distance <= circle_radius:
+            # Calcular la normal de la pared
+            normal = (p2[1] - p1[1], p1[0] - p2[0])  # Vector perpendicular
+            normal_mag = math.sqrt(normal[0]**2 + normal[1]**2)
+            normal = (normal[0] / normal_mag, normal[1] / normal_mag)  # Normalizar
 
-    # Colisión con la pared superior
-    if circle_position[1] - circle_radius < laberinto.center_position[1] - laberinto.half_size:
-        circle_position[1] = laberinto.center_position[1] - laberinto.half_size + circle_radius
-        circle_velocity[1] = 0  # Detener el movimiento vertical
+            # Ajustar la velocidad del círculo para reflejar el rebote
+            dot_product = circle_velocity[0] * normal[0] + circle_velocity[1] * normal[1]
+            circle_velocity[0] -= collision_strength * 2 * dot_product * normal[0]
+            circle_velocity[1] -= collision_strength * 2 * dot_product * normal[1]
 
-    # Colisión con la pared inferior
-    elif circle_position[1] + circle_radius > laberinto.center_position[1] + laberinto.half_size:
-        circle_position[1] = laberinto.center_position[1] + laberinto.half_size - circle_radius
-        circle_velocity[1] = 0  # Detener el movimiento vertical
-
+            # Corregir la posición del círculo para evitar penetración
+            penetration_depth = circle_radius - distance
+            circle_position[0] += penetration_depth * normal[0]
+            circle_position[1] += penetration_depth * normal[1]
 
 # --------------------------------------------------------------
 # Configuración de MediaPipe y Pygame
@@ -305,12 +297,10 @@ with HandLandmarker.create_from_options(options) as landmarker:
             circle_velocity[0] -= collision_strength * 2 * dot_product * normal[0]
             circle_velocity[1] -= collision_strength * 2 * dot_product * normal[1]
             # Corregir la posición del círculo para evitar que atraviese la pared
-            # Calcular la distancia que debe retroceder el círculo para quedar en la posición correcta
             penetration_depth = circle_radius - point_to_segment_distance(circle_position, p1, p2)
-            
-            # Retroceder la posición del círculo a lo largo de la normal para evitar que atraviese la pared
             circle_position[0] += penetration_depth * normal[0]
             circle_position[1] += penetration_depth * normal[1]
+
 
         # Dibujar todo en la pantalla
         screen.fill((255, 255, 255))  # Fondo blanco

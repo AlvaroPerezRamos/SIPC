@@ -1,106 +1,120 @@
 import pygame
 import pymunk
-import sys
 import math
 
-# Inicialización de pygame
+# Configuración de Pygame
 pygame.init()
-
-# Dimensiones de la pantalla
-WIDTH, HEIGHT = 800, 600
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Laberinto con Rotación y Colisiones")
-
-# Colores
-WHITE = (255, 255, 255)
-BLACK = (0, 0, 0)
-RED = (255, 0, 0)
-BLUE = (0, 0, 255)
-
-# Reloj para controlar los FPS
+screen = pygame.display.set_mode((800, 800))  # Tamaño de pantalla 800x800
 clock = pygame.time.Clock()
-FPS = 60
+disp_h = 800  # Altura de la pantalla
+disp_w = 800  # Ancho de la pantalla
 
-# Clase Ball
-class Ball:
-    def __init__(self, x, y, radius, color):
-        self.x = x
-        self.y = y
-        self.radius = radius
-        self.color = color
-        self.angle = 0
-        self.speed = 5
+# Parámetros del cuadrado de líneas
+square_size = 600
+half_size = square_size // 2  # Mitad del tamaño del cuadrado
+center_position = (400, 400)  # Posición fija en el centro de la pantalla
+rotation_angle = 0  # Ángulo inicial del cuadrado
 
-    def draw(self, screen):
-        pygame.draw.circle(screen, self.color, (int(self.x), int(self.y)), self.radius)
+# Configuración de Pymunk
+space = pymunk.Space()
+space.gravity = (100,-500)
 
-    def move(self, keys):
-        if keys[pygame.K_UP]:
-            self.y -= self.speed
-        if keys[pygame.K_DOWN]:
-            self.y += self.speed
-        if keys[pygame.K_LEFT]:
-            self.x -= self.speed
-            self.angle += 5  # Rotación hacia la izquierda
-        if keys[pygame.K_RIGHT]:
-            self.x += self.speed
-            self.angle -= 5  # Rotación hacia la derecha
+# Parámetros del círculo
+circle_radius = 20
 
-    def check_collision(self, walls):
-        for wall in walls:
-            if wall.colliderect(self.get_rect()):
-                return True
-        return False
+body = pymunk.Body()
+body.position = (400,400)
+body.velocity = 0,0
+shape = pymunk.Circle(body, circle_radius) 
+shape.density = 1 # Con la densidad, y a través del radio, pymunk calcula la masa
+shape.elasticity = 1
+space.add(body,shape)
 
-    def get_rect(self):
-        return pygame.Rect(self.x - self.radius, self.y - self.radius, self.radius * 2, self.radius * 2)
+# --------------------------------------------------------------
+# Función para verificar colisión con las paredes
+def check_collision(circle_pos, square_vertices, radius):
+    # Convertir el cuadrado a segmentos de línea
+    edges = [
+        (square_vertices[0], square_vertices[1]),  # Línea superior
+        (square_vertices[1], square_vertices[2]),  # Línea derecha
+        (square_vertices[2], square_vertices[3]),  # Línea inferior
+        (square_vertices[3], square_vertices[0])   # Línea izquierda
+    ]
+    for edge in edges:
+        p1, p2 = edge
+        # Calcular la distancia mínima entre el círculo y el segmento
+        distance = point_to_segment_distance(circle_pos, p1, p2)
+        if distance <= radius:
+            return edge  # Retornar la pared con la que colisiona
+    return None
 
-# Clase Wall
-class Wall:
-    def __init__(self, x, y, width, height):
-        self.rect = pygame.Rect(x, y, width, height)
+def point_to_segment_distance(point, p1, p2):
+    # Distancia de un punto a un segmento
+    px, py = point
+    x1, y1 = p1
+    x2, y2 = p2
+    line_mag = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
+    if line_mag == 0:
+        return math.sqrt((px - x1)**2 + (py - y1)**2)
+    u = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / line_mag**2
+    u = max(0, min(1, u))
+    ix = x1 + u * (x2 - x1)
+    iy = y1 + u * (y2 - y1)
+    return math.sqrt((px - ix)**2 + (py - iy)**2)
 
-    def draw(self, screen):
-        pygame.draw.rect(screen, BLUE, self.rect)
-
-# Crear el laberinto
-walls = [
-    Wall(100, 100, 600, 20),
-    Wall(100, 200, 20, 300),
-    Wall(200, 300, 400, 20),
-    Wall(700, 100, 20, 400)
-]
-
-# Crear la pelota
-ball = Ball(150, 150, 15, RED)
-
+# --------------------------------------------------------------
 # Bucle principal
-def main():
-    while True:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
 
-        # Entrada del teclado
-        keys = pygame.key.get_pressed()
+    # Capturar teclas presionadas
+    keys = pygame.key.get_pressed()
+    if keys[pygame.K_LEFT]:
+        rotation_angle -= 0.05  # Rotar a la izquierda
+    if keys[pygame.K_RIGHT]:
+        rotation_angle += 0.05  # Rotar a la derecha
 
-        # Movimiento de la pelota
-        ball.move(keys)
+    # Calcular los vértices transformados del cuadrado
+    vertices = [
+        (-half_size, -half_size),  # Esquina superior izquierda
+        (half_size, -half_size),  # Esquina superior derecha
+        (half_size, half_size),   # Esquina inferior derecha
+        (-half_size, half_size)   # Esquina inferior izquierda
+    ]
+    transformed_vertices = [
+        (
+            int(center_position[0] + v[0] * math.cos(rotation_angle) - v[1] * math.sin(rotation_angle)),
+            int(center_position[1] + v[0] * math.sin(rotation_angle) + v[1] * math.cos(rotation_angle))
+        )
+        for v in vertices
+    ]
 
-        # Comprobación de colisiones
-        if ball.check_collision([wall.rect for wall in walls]):
-            print("Colisión detectada")
-            ball.velocity = 0
+    # Detectar colisiones del círculo con las paredes
+    collision_edge = check_collision(body.position, transformed_vertices, circle_radius)
+    if collision_edge:
+        # Invertir la dirección del círculo dependiendo de la colisión
+        p1, p2 = collision_edge
+        normal = (p2[1] - p1[1], p1[0] - p2[0])  # Vector normal
+        normal_mag = math.sqrt(normal[0]**2 + normal[1]**2)
+        normal = (normal[0] / normal_mag, normal[1] / normal_mag)  # Normalizar
 
-        # Dibujar todo
-        screen.fill(WHITE)
-        for wall in walls:
-            wall.draw(screen)
-        ball.draw(screen)
+        body.velocity = (body.velocity[0] - 2 * (body.velocity[0] * normal[0] + body.velocity[1] * normal[1]) * normal[0],
+                         body.velocity[1] - 2 * (body.velocity[0] * normal[0] + body.velocity[1] * normal[1]) * normal[1])
 
-        pygame.display.flip()
-        clock.tick(FPS)
+    # Dibujar todo en la pantalla
+    screen.fill((255, 255, 255))  # Fondo blanco
 
-if __name__ == "__main__":
-    main()
+    # Dibujar el cuadrado
+    for i in range(4):
+        pygame.draw.line(screen, (0, 0, 0), transformed_vertices[i], transformed_vertices[(i+1)%4], 3)
+
+    # Dibujar el círculo
+    pygame.draw.circle(screen, (255,0,0), (int(body.position.x), disp_h - int(body.position.y)), int(shape.radius))
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()

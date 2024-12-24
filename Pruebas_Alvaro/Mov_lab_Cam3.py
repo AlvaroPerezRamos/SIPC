@@ -112,6 +112,10 @@ class Laberinto:
         center_x = self.offset_x + len(self.maze_data[0]) * self.cell_size // 2
         center_y = self.offset_y + len(self.maze_data) * self.cell_size // 2
 
+        # Dibujar inicio y final rotados
+        self.draw_rotated_rect(screen, self.start_rect, (0, 255, 0), center_x, center_y)
+        self.draw_rotated_rect(screen, self.end_rect, (255, 0, 0), center_x, center_y)
+        
         for y, row in enumerate(self.maze_data):
             for x, cell in enumerate(row):
                 px, py = x * self.cell_size + self.offset_x, y * self.cell_size + self.offset_y
@@ -140,9 +144,6 @@ class Laberinto:
                 if cell[3]:  # Pared izquierda
                     pygame.draw.line(screen, (0, 0, 0), rotated_corners[3], rotated_corners[0], 2)
 
-        # Dibujar inicio y final rotados
-        self.draw_rotated_rect(screen, self.start_rect, (0, 255, 0), center_x, center_y)
-        self.draw_rotated_rect(screen, self.end_rect, (255, 0, 0), center_x, center_y)
 
     def draw_rotated_rect(self, screen, rect, color, center_x, center_y):
         corners = [
@@ -161,6 +162,38 @@ class Laberinto:
 
         pygame.draw.polygon(screen, color, rotated_corners)
 
+class Pelota:
+    def __init__(self, position, radius):
+        self.position = position
+        self.radius = radius
+        self.velocity = [0, 0]
+
+    def draw(self, screen):
+        pygame.draw.circle(screen, (0, 0, 255), (int(self.position[0]), int(self.position[1])), self.radius)
+
+    def update(self, laberinto):
+        center_x = laberinto.offset_x + len(laberinto.maze_data[0]) * laberinto.cell_size // 2
+        center_y = laberinto.offset_y + len(laberinto.maze_data) * laberinto.cell_size // 2
+
+        dx = self.position[0] - center_x
+        dy = self.position[1] - center_y
+
+        rotated_x = dx * math.cos(-laberinto.rotation_angle) - dy * math.sin(-laberinto.rotation_angle)
+        rotated_y = dx * math.sin(-laberinto.rotation_angle) + dy * math.cos(-laberinto.rotation_angle)
+
+        self.position[0] += self.velocity[0]
+        self.position[1] += self.velocity[1]
+
+        # Colisiones con las paredes del laberinto
+        for y, row in enumerate(laberinto.maze_data):
+            for x, cell in enumerate(row):
+                px, py = x * laberinto.cell_size + laberinto.offset_x, y * laberinto.cell_size + laberinto.offset_y
+                if cell[0] and py <= rotated_y <= py + laberinto.cell_size:
+                    self.velocity[1] = -self.velocity[1]
+                if cell[1] and px <= rotated_x <= px + laberinto.cell_size:
+                    self.velocity[0] = -self.velocity[0]
+
+
 # Configuración de Pygame
 pygame.init()
 ancho, alto = 1600, 800
@@ -170,14 +203,14 @@ clock = pygame.time.Clock()
 # Parámetros del laberinto
 maze_width, maze_height = 40, 40  # Número de celdas
 cell_size = 20  # Tamaño de cada celda
-circle_radius = cell_size // 2 - 2  # Radio de la bola
-circle_position = [ancho - cell_size // 2, cell_size // 2]  # Posición fija de la bola
 offset_x = (ancho - maze_width * cell_size) // 2
 offset_y = (alto - maze_height * cell_size) // 2
 maze_data = generate_maze(maze_width, maze_height)
 
 # Crear laberinto
 laberinto = Laberinto(maze_data, cell_size, offset_x, offset_y)
+# Crear pelota
+pelota = Pelota([offset_x + cell_size // 2, offset_y + cell_size // 2], cell_size // 3)
 
 # Configuración de MediaPipe con la nueva configuración
 options = HandLandmarkerOptions(
@@ -213,10 +246,12 @@ with HandLandmarker.create_from_options(options) as landmarker:
             if len(detection_result.hand_landmarks) > 0:
                 landmarks = detection_result.hand_landmarks[0]
             laberinto.rotation_angle = calculate_rotation_angle(landmarks)
+            pelota.update(laberinto)
 
         # Dibujar en pantalla
         screen.fill((255, 255, 255))
         laberinto.draw(screen)
+        pelota.draw(screen)
         pygame.display.flip()
         clock.tick(30)
 
