@@ -30,7 +30,7 @@ class Ball:
         self.radius = radius
         self.vx = 0
         self.vy = 0
-        self.gravity = 1
+        self.gravity = 5
 
     def move(self, walls, gravity_angle):
         # Aplicar gravedad basada en el ángulo del laberinto
@@ -200,30 +200,17 @@ with HandLandmarker.create_from_options(options) as landmarker:
         # landmarker.detect_async(mp_image, frame_timestamp_ms)
 
         keys = pygame.key.get_pressed()
-        if keys[pygame.K_LEFT]:
-            ball.vx = -2
-        elif keys[pygame.K_RIGHT]:
-            ball.vx = 2
-        else:
-            ball.vx = 0
-
-        if keys[pygame.K_UP]:
-            ball.vy = -2
-        elif keys[pygame.K_DOWN]:
-            ball.vy = 2
-        else:
-            ball.vy = 0
-
+        
         # Rotar el laberinto
         if keys[pygame.K_a]:
-            laberinto.rotation_angle -= 0.001
+            laberinto.rotation_angle -= 0.01
             laberinto.rotate()
             # La palota sigue la rotación del laberinto
             ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
         else :
             laberinto.rotation_angle = 0
         if keys[pygame.K_d]:
-            laberinto.rotation_angle += 0.001
+            laberinto.rotation_angle += 0.01
             laberinto.rotate()
             # La palota sigue la rotación del laberinto
             ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
