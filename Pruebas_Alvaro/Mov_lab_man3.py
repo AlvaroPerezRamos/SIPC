@@ -28,15 +28,21 @@ class Ball:
         self.x = x
         self.y = y
         self.radius = radius
-        self.vx = 0
-        self.vy = 0
-        self.gravity = 5
+        self.vx = 0  # Velocidad en X
+        self.vy = 0  # Velocidad en Y
+        self.gravity = 0.2  # Constante de gravedad
+        self.friction = 0.99  # Coeficiente de fricción para desaceleración
 
     def move(self, walls, gravity_angle):
-        # Aplicar gravedad basada en el ángulo del laberinto
+        # Aplicar gravedad basada en la inclinación del tablero
         self.vx += self.gravity * math.sin(gravity_angle)
         self.vy += self.gravity * math.cos(gravity_angle)
 
+        # Aplicar fricción
+        self.vx *= self.friction
+        self.vy *= self.friction
+
+        # Calcular nueva posición
         new_x = self.x + self.vx
         new_y = self.y + self.vy
 
@@ -45,8 +51,9 @@ class Ball:
             if self.collides_with_wall((new_x, new_y), wall):
                 self.vx = 0
                 self.vy = 0
-                return  # No permitir el movimiento si hay colisión
+                return  # Detener movimiento si hay colisión
 
+        # Actualizar posición
         self.x = new_x
         self.y = new_y
 
@@ -179,58 +186,58 @@ laberinto = Laberinto(maze_data, cell_size, offset_x, offset_y)
 ball = Ball(offset_x + cell_size // 2, offset_y + cell_size // 2, cell_size // 4)
 
 # Configuración de MediaPipe
-options = HandLandmarkerOptions(
-    base_options=BaseOptions(model_asset_path=model_path),
-    running_mode=VisionRunningMode.LIVE_STREAM,
-    result_callback=get_result
-)
+# options = HandLandmarkerOptions(
+#     base_options=BaseOptions(model_asset_path=model_path),
+#     running_mode=VisionRunningMode.LIVE_STREAM,
+#     result_callback=get_result
+# )
 
 # Bucle principal
-with HandLandmarker.create_from_options(options) as landmarker:
-    cap = cv2.VideoCapture(0)
-    running = True
-    while running:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
+# with HandLandmarker.create_from_options(options) as landmarker:
+#     cap = cv2.VideoCapture(0)
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
 
-        # image = cv2.flip(image, 1)
-        # mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
-        # frame_timestamp_ms = int(time.time() * 1000)
-        # landmarker.detect_async(mp_image, frame_timestamp_ms)
+    # image = cv2.flip(image, 1)
+    # mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
+    # frame_timestamp_ms = int(time.time() * 1000)
+    # landmarker.detect_async(mp_image, frame_timestamp_ms)
 
-        keys = pygame.key.get_pressed()
-        
-        # Rotar el laberinto
-        if keys[pygame.K_a]:
-            laberinto.rotation_angle -= 0.01
-            laberinto.rotate()
-            # La palota sigue la rotación del laberinto
-            ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
-        else :
-            laberinto.rotation_angle = 0
-        if keys[pygame.K_d]:
-            laberinto.rotation_angle += 0.01
-            laberinto.rotate()
-            # La palota sigue la rotación del laberinto
-            ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
-        else :
-            laberinto.rotation_angle = 0
+    keys = pygame.key.get_pressed()
+    
+    # Rotar el laberinto
+    if keys[pygame.K_a]:
+        laberinto.rotation_angle -= 0.01
+        laberinto.rotate()
+        # La palota sigue la rotación del laberinto
+        ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
+    else :
+        laberinto.rotation_angle = 0
+    if keys[pygame.K_d]:
+        laberinto.rotation_angle += 0.01
+        laberinto.rotate()
+        # La palota sigue la rotación del laberinto
+        ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
+    else :
+        laberinto.rotation_angle = 0
 
-        # Actualizar la posición de la pelota
-        ball.move(laberinto.walls, laberinto.rotation_angle)
+    # Actualizar la posición de la pelota
+    ball.move(laberinto.walls, laberinto.rotation_angle)
 
-        # Dibujar
-        screen.fill((255, 255, 255))
-        laberinto.draw(screen)
-        ball.draw(screen)
-        pygame.display.flip()
-        clock.tick(60)
+    # Dibujar
+    screen.fill((255, 255, 255))
+    laberinto.draw(screen)
+    ball.draw(screen)
+    pygame.display.flip()
+    clock.tick(60)
 
-        # cv2.imshow('MediaPipe Hands', image)
-        # if cv2.waitKey(5) & 0xFF == 27:
-        #         break
+    # cv2.imshow('MediaPipe Hands', image)
+    # if cv2.waitKey(5) & 0xFF == 27:
+    #         break
 
-cap.release()
+# cap.release()
 cv2.destroyAllWindows()
 pygame.quit()
