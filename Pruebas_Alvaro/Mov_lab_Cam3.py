@@ -246,7 +246,7 @@ with HandLandmarker.create_from_options(options) as landmarker:
             if len(detection_result.hand_landmarks) > 0:
                 landmarks = detection_result.hand_landmarks[0]
             laberinto.rotation_angle = calculate_rotation_angle(landmarks)
-            pelota.update(laberinto)
+            #pelota.update(laberinto)
 
         # Dibujar en pantalla
         screen.fill((255, 255, 255))

@@ -21,25 +21,22 @@ def get_result(result: HandLandmarkerResult, output_image: mp.Image, timestamp_m
     global detection_result
     detection_result = result
 
-# Función para calcular el ángulo entre el vector del meñique y el anular
+# Función para calcular el ángulo entre el vector del meñique y el indice
 def calculate_rotation_angle(landmarks):
     pinky = landmarks[17]  # Meñique
     point = landmarks[5]   # Indice
 
-    # Calcular el vector entre el meñique y el anular
-    if len(landmarks) >= 20:
-        # diferencisr derecha e izquierda
-        if pinky.x > point.x:
-            vector_x = pinky.x - point.x
-            vector_y = pinky.y - point.y
-        else:
-            vector_x = point.x - pinky.x
-            vector_y = point.y - pinky.y
+    # diferencisr derecha e izquierda
+    if pinky.x > point.x:
+        vector_x = pinky.x - point.x
+        vector_y = pinky.y - point.y
+    else:
+        vector_x = point.x - pinky.x
+        vector_y = point.y - pinky.y
 
-        # Calcular el ángulo con respecto al eje X
-        angle = math.atan2(vector_y, vector_x)
-        return angle
-    return 0
+    # Calcular el ángulo con respecto al eje X
+    angle = math.atan2(vector_y, vector_x)
+    return angle
 
 # Función para dibujar los puntos de la mano en la imagen
 def draw_landmarks_on_image(rgb_image, detection_result):
@@ -62,31 +59,6 @@ def draw_landmarks_on_image(rgb_image, detection_result):
 
     return annotated_image
 
-# Generar laberinto
-def generate_maze(width, height):
-    maze = [[[True, True, True, True] for _ in range(width)] for _ in range(height)]
-    visited = [[False for _ in range(width)] for _ in range(height)]
-
-    def carve_passages(x, y):
-        visited[y][x] = True
-        directions = [(0, -1), (0, 1), (-1, 0), (1, 0)]
-        random.shuffle(directions)
-        for dx, dy in directions:
-            nx, ny = x + dx, y + dy
-            if 0 <= nx < width and 0 <= ny < height and not visited[ny][nx]:
-                if dx == -1:
-                    maze[y][x][3], maze[ny][nx][1] = False, False
-                elif dx == 1:
-                    maze[y][x][1], maze[ny][nx][3] = False, False
-                elif dy == -1:
-                    maze[y][x][0], maze[ny][nx][2] = False, False
-                elif dy == 1:
-                    maze[y][x][2], maze[ny][nx][0] = False, False
-                carve_passages(nx, ny)
-
-    carve_passages(0, 0)
-    return maze
-
 # Clase Ball para manejar la pelota
 class Ball:
     def __init__(self, x, y, radius):
@@ -97,6 +69,7 @@ class Ball:
         self.gravity = 0.5  # Aceleración por gravedad
         self.friction = 1  # Fricción para reducir velocidad
 
+    # Mover la pelota y verificar colisiones
     def move(self, walls, gravity_angle):
         # Aplicar gravedad según la inclinación del laberinto
         self.velocity[0] += self.gravity * math.sin(gravity_angle)
@@ -125,6 +98,7 @@ class Ball:
         self.x = new_x
         self.y = new_y
 
+    # Verificar si la pelota colisiona con una pared
     def collides_with_wall(self, new_position, wall):
         px, py = new_position
         ax, ay = wall[0]
@@ -143,8 +117,8 @@ class Ball:
         distance = math.hypot(px - nearest_x, py - nearest_y)
         return distance <= self.radius
     
+    # Rotar la posición de la pelota alrededor del centro del laberinto
     def rotate_with_maze(self, cx, cy, cos_theta, sin_theta):
-        # Rotar la posición de la pelota alrededor del centro del laberinto
         translated_x = self.x - cx
         translated_y = self.y - cy
         rotated_x = translated_x * cos_theta - translated_y * sin_theta
@@ -171,6 +145,7 @@ class Laberinto:
         )
         self.create_walls()
 
+    # Crear las paredes del laberinto
     def create_walls(self):
         self.walls.clear()
         for y, row in enumerate(self.maze_data):
@@ -185,6 +160,7 @@ class Laberinto:
                 if cell[3]:
                     self.walls.append(((px, py + self.cell_size), (px, py)))
 
+    # Rotar las paredes del laberinto
     def rotate(self):
         cx = self.offset_x + len(self.maze_data[0]) * self.cell_size / 2
         cy = self.offset_y + len(self.maze_data) * self.cell_size / 2
@@ -211,6 +187,36 @@ class Laberinto:
         for wall in self.walls:
             pygame.draw.line(screen, (0, 0, 0), wall[0], wall[1], 2)
 
+# Generar laberinto
+def generate_maze(width, height):
+    maze = [[[True, True, True, True] for _ in range(width)] for _ in range(height)]
+    visited = [[False for _ in range(width)] for _ in range(height)]
+
+    # Función recursiva para crear el laberinto
+    def carve_passages(x, y):
+        visited[y][x] = True
+        directions = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+        # Mezclar direcciones aleatoriamente
+        random.shuffle(directions)
+        for dx, dy in directions:
+            nx, ny = x + dx, y + dy
+            # Verificar si la celda vecina es válida y no ha sido visitada
+            if 0 <= nx < width and 0 <= ny < height and not visited[ny][nx]:
+                if dx == -1:
+                    # Eliminar pared izquierda de la celda actual y derecha de la celda vecina
+                    maze[y][x][3], maze[ny][nx][1] = False, False
+                elif dx == 1:
+                    maze[y][x][1], maze[ny][nx][3] = False, False
+                elif dy == -1:
+                    maze[y][x][0], maze[ny][nx][2] = False, False
+                elif dy == 1:
+                    maze[y][x][2], maze[ny][nx][0] = False, False
+                carve_passages(nx, ny)
+
+    carve_passages(0, 0)
+    return maze
+
+
 # Configuración de Pygame
 pygame.init()
 ancho, alto = 800, 800
@@ -219,7 +225,7 @@ clock = pygame.time.Clock()
 
 # Parámetros del laberinto
 maze_width, maze_height = 20, 20
-cell_size = 20
+cell_size = 30
 offset_x = (ancho - maze_width * cell_size) // 2
 offset_y = (alto - maze_height * cell_size) // 2
 maze_data = generate_maze(maze_width, maze_height)
@@ -257,14 +263,17 @@ with HandLandmarker.create_from_options(options) as landmarker:
       
       # Actualizar la rotación del laberinto
       if detection_result and detection_result.hand_landmarks:
-          image = draw_landmarks_on_image(mp_image.numpy_view(), detection_result)
-          if len(detection_result.hand_landmarks) > 0:
-              landmarks = detection_result.hand_landmarks[0]
-          rotation_angle = calculate_rotation_angle(detection_result.hand_landmarks[0])
-          laberinto.rotation_angle = +rotation_angle
-          laberinto.rotate()
-          # La palota sigue la rotación del laberinto
-          ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
+        image = draw_landmarks_on_image(mp_image.numpy_view(), detection_result)
+        if len(detection_result.hand_landmarks) > 0:
+            landmarks = detection_result.hand_landmarks[0]
+        # Calcular el nuevo ángulo basado en la posición de la mano
+        new_rotation_angle = calculate_rotation_angle(detection_result.hand_landmarks[0])
+        # Limitar el ángulo acumulado para evitar rotaciones excesivas
+        laberinto.rotation_angle = max(min(new_rotation_angle, math.pi / 4), -math.pi / 4)
+        # Aplicar la rotación al laberinto
+        laberinto.rotate()
+        # La palota sigue la rotación del laberinto
+        ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
     
       # Actualizar la posición de la pelota
       ball.move(laberinto.walls, laberinto.rotation_angle)
