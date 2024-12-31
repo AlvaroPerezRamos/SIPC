@@ -224,8 +224,8 @@ screen = pygame.display.set_mode((ancho, alto))
 clock = pygame.time.Clock()
 
 # Parámetros del laberinto
-maze_width, maze_height = 20, 20
-cell_size = 30
+maze_width, maze_height = 40, 40
+cell_size = 15
 offset_x = (ancho - maze_width * cell_size) // 2
 offset_y = (alto - maze_height * cell_size) // 2
 maze_data = generate_maze(maze_width, maze_height)
