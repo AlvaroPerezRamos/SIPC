@@ -22,14 +22,22 @@ def get_result(result: HandLandmarkerResult, output_image: mp.Image, timestamp_m
     global detection_result
     detection_result = result
 
+# Función para calcular el ángulo entre el vector del meñique y el indice
 def calculate_rotation_angle(landmarks):
     pinky = landmarks[17]  # Meñique
-    index = landmarks[5]   # Índice
+    point = landmarks[5]   # Indice
 
-    dx = pinky.x - index.x
-    dy = pinky.y - index.y
-    distance = math.sqrt(dx**2 + dy**2)
-    return distance
+    # diferencisr derecha e izquierda
+    if pinky.x > point.x:
+        vector_x = pinky.x - point.x
+        vector_y = pinky.y - point.y
+    else:
+        vector_x = point.x - pinky.x
+        vector_y = point.y - pinky.y
+
+    # Calcular el ángulo con respecto al eje X
+    angle = math.atan2(vector_y, vector_x)
+    return angle
 
 def draw_landmarks_on_image(rgb_image, detection_result):
     annotated_image = np.copy(rgb_image)
@@ -138,6 +146,7 @@ class Laberinto:
                 if cell[3]:
                     self.walls.append(((px, py + self.cell_size), (px, py)))
 
+    # Rotar las paredes del laberinto
     def rotate(self):
         cx = self.offset_x + len(self.maze_data[0]) * self.cell_size / 2
         cy = self.offset_y + len(self.maze_data) * self.cell_size / 2
@@ -263,64 +272,124 @@ def show_menu():
 
         clock.tick(30)
 
-pygame.init()
-SCREEN_WIDTH, SCREEN_HEIGHT = 800, 800
-screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-font = pygame.font.Font(None, 36)
+def end_menu(start_time):
+    pygame.init()
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    font = pygame.font.Font(None, 36)
+    screen.fill((255, 255, 255))
+    elapsed_time = time.time() - start_time
+    pygame.display.set_caption(f"¡Felicidades! Completaste el laberinto en {elapsed_time:.2f} segundos.")
+    while True:
+        # Títulos
+        title_text = font.render("¡Felicidades! Completaste el laberinto.", True, (0, 0, 0))
+        screen.blit(title_text, (SCREEN_WIDTH // 2 - title_text.get_width() // 2, 50))
 
+        time_text = font.render(f"Tiempo: {elapsed_time:.2f} segundos", True, (0, 0, 0))
+        screen.blit(time_text, (SCREEN_WIDTH // 2 - time_text.get_width() // 2, 150))
 
-# Configuración inicial
-maze_width, maze_height, cell_size = show_menu()
-offset_x = (800 - maze_width * cell_size) // 2
-offset_y = (800 - maze_height * cell_size) // 2
-maze_data = generate_maze(maze_width, maze_height)
+        # Instrucciones
+        instructions = [
+            "Presiona Enter para jugar de nuevo",
+            "Presiona Esc para salir",
+        ]
 
-laberinto = Laberinto(maze_data, cell_size, offset_x, offset_y)
-ball = Ball(offset_x + cell_size // 2, offset_y + cell_size // 2, cell_size // 4)
+        for i, text in enumerate(instructions):
+            instruction_text = font.render(text, True, (0, 0, 0))
+            screen.blit(instruction_text, (SCREEN_WIDTH // 2 - instruction_text.get_width() // 2, 250 + i * 30))
 
-options = HandLandmarkerOptions(
-    base_options=BaseOptions(model_asset_path=model_path),
-    running_mode=VisionRunningMode.LIVE_STREAM,
-    result_callback=get_result
-)
-
-with HandLandmarker.create_from_options(options) as landmarker:
-    cap = cv2.VideoCapture(0)
-    running = True
-    while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                running = False
+                pygame.quit()
+                exit()
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_RETURN:
+                    return True
+                if event.key == pygame.K_ESCAPE:
+                    return False
 
-        success, image = cap.read()
-        if not success:
-            continue
-
-        image = cv2.flip(image, 1)
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
-        frame_timestamp_ms = int(time.time() * 1000)
-        landmarker.detect_async(mp_image, frame_timestamp_ms)
-
-        if detection_result and detection_result.hand_landmarks:
-            image = draw_landmarks_on_image(mp_image.numpy_view(), detection_result)
-            if len(detection_result.hand_landmarks) > 0:
-                landmarks = detection_result.hand_landmarks[0]
-                new_rotation_angle = calculate_rotation_angle(detection_result.hand_landmarks[0])
-                laberinto.rotation_angle = max(min(new_rotation_angle, math.pi / 4), -math.pi / 4)
-                laberinto.rotate()
-                ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
-
-        ball.move(laberinto.walls, laberinto.rotation_angle)
-
-        screen.fill((255, 255, 255))
-        laberinto.draw(screen)
-        ball.draw(screen)
         pygame.display.flip()
 
-        cv2.imshow('MediaPipe Hands', image)
-        if cv2.waitKey(5) & 0xFF == 27:
-            break
 
-cap.release()
-cv2.destroyAllWindows()
-pygame.quit()
+SCREEN_WIDTH, SCREEN_HEIGHT = 800, 800
+
+# Configuración de Pygame
+def main_game():
+    pygame.init()
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    font = pygame.font.Font(None, 36)
+    # Configuración inicial
+    maze_width, maze_height, cell_size = show_menu()
+    offset_x = (800 - maze_width * cell_size) // 2
+    offset_y = (800 - maze_height * cell_size) // 2
+    maze_data = generate_maze(maze_width, maze_height)
+
+    laberinto = Laberinto(maze_data, cell_size, offset_x, offset_y)
+    ball = Ball(offset_x + cell_size // 2, offset_y + cell_size // 2, cell_size // 4)
+
+    options = HandLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=model_path),
+        running_mode=VisionRunningMode.LIVE_STREAM,
+        result_callback=get_result
+    )
+
+    start_time = time.time()
+
+    with HandLandmarker.create_from_options(options) as landmarker:
+        cap = cv2.VideoCapture(0)
+        running = True
+        while running:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    running = False
+
+            success, image = cap.read()
+            if not success:
+                print("Ignoring empty camera frame.")
+                break
+
+            image = cv2.flip(image, 1)
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image)
+            frame_timestamp_ms = int(time.time() * 1000)
+            landmarker.detect_async(mp_image, frame_timestamp_ms)
+
+            # Actualizar la rotación del laberinto
+            if detection_result and detection_result.hand_landmarks:
+                image = draw_landmarks_on_image(mp_image.numpy_view(), detection_result)
+                if len(detection_result.hand_landmarks) > 0:
+                    landmarks = detection_result.hand_landmarks[0]
+                # Calcular el nuevo ángulo basado en la posición de la mano
+                new_rotation_angle = calculate_rotation_angle(detection_result.hand_landmarks[0])
+                # Limitar el ángulo acumulado para evitar rotaciones excesivas
+                laberinto.rotation_angle = max(min(new_rotation_angle, math.pi / 4), -math.pi / 4)
+                # Aplicar la rotación al laberinto
+                laberinto.rotate()
+                # La palota sigue la rotación del laberinto
+                ball.rotate_with_maze(offset_x + maze_width * cell_size / 2, offset_y + maze_height * cell_size / 2, math.cos(laberinto.rotation_angle), math.sin(laberinto.rotation_angle))
+            
+            ball.move(laberinto.walls, laberinto.rotation_angle)
+
+            # Verificar si la pelota alcanza el punto final
+            if math.hypot(ball.x - laberinto.end[0], ball.y - laberinto.end[1]) <= ball.radius:
+                cap.release()
+                cv2.destroyAllWindows()
+                if end_menu(start_time):  # Si el usuario quiere volver a jugar
+                    return main_game()  # Reiniciar el juego
+                else:
+                    running = False  # Salir del juego
+
+
+            screen.fill((255, 255, 255))
+            laberinto.draw(screen)
+            ball.draw(screen)
+            pygame.display.flip()
+
+            cv2.imshow('MediaPipe Hands', image)
+            if cv2.waitKey(5) & 0xFF == 27:
+                break
+
+    cap.release()
+    cv2.destroyAllWindows()
+    pygame.quit()
+
+main_game()
+
